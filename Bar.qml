@@ -145,8 +145,12 @@ Item {
     api.barSize = Qt.binding(function() { return root.barSize })
     api.transparent = Qt.binding(function() { return root.transparent })
     api.foregroundAnimationEnabled = Qt.binding(function() { return root.foregroundAnimationEnabled })
-    api.centerSectionRevealHeld = Qt.binding(function() { return root.centerSectionRevealHeld })
-    api._centerHoverRevealSuppressed = Qt.binding(function() { return root.centerHoverRevealSuppressed })
+    // Newer Omarchy shells add these to PluginBarApi; older ones (e.g. 4.6.1)
+    // do not, and assigning a missing property is an error there.
+    if (api.centerSectionRevealHeld !== undefined)
+      api.centerSectionRevealHeld = Qt.binding(function() { return root.centerSectionRevealHeld })
+    if (api._centerHoverRevealSuppressed !== undefined)
+      api._centerHoverRevealSuppressed = Qt.binding(function() { return root.centerHoverRevealSuppressed })
     root.syncPluginBarApiObjects(api)
   }
 
@@ -1403,12 +1407,20 @@ Item {
     // reveal has to rebuild them — new surface, re-shaped glyphs, re-uploaded
     // textures — which measures ~150ms against ~20ms to tear down. Parking
     // keeps the surface alive, so showing is only a margin change.
-    visible: !remapGuard.remapping
+    visible: !(remapGuard && remapGuard.remapping)
     exclusionMode: root.clearBarEffectivelyHidden ? ExclusionMode.Ignore : ExclusionMode.Auto
 
-    ScreenMoveRemap {
-      id: remapGuard
-      window: barWindow
+    // ScreenMoveRemap only exists in some Omarchy shells. Naming the type
+    // directly makes the whole bar fail to load where it is missing, so
+    // create it at runtime and run without it when it is unavailable.
+    property var remapGuard: null
+    Component.onCompleted: {
+      try {
+        remapGuard = Qt.createQmlObject("import qs.Ui\nScreenMoveRemap {}", barWindow, "ClearBarScreenMoveRemap")
+        remapGuard.window = barWindow
+      } catch (e) {
+        remapGuard = null
+      }
     }
 
     margins {
